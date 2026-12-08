@@ -269,10 +269,6 @@ else
 endif
 ENDIAN_BITWIDTH       := $(BUILD_DIR)/endian-and-bitwidth
 
-EMULATOR = mupen64plus
-EMU_FLAGS = --noosd
-LOADER = loader64
-LOADER_FLAGS = -vwf
 SHA1SUM = sha1sum
 
 #==============================================================================#
@@ -293,12 +289,6 @@ distclean: clean
 	$(PYTHON) extract_assets.py --clean
 	$(MAKE) -C $(TOOLS_DIR) clean
 	$(MAKE) -C $(TOOLS_DIR)/sm64tools clean
-
-test: $(ROM)
-	$(EMULATOR) $(EMU_FLAGS) $<
-
-load: $(ROM)
-	$(LOADER) $(LOADER_FLAGS) $<
 
 # Extra object file dependencies
 $(BUILD_DIR)/asm/ipl3_font.o:         $(IPL3_RAW_FILES)
@@ -510,11 +500,11 @@ $(BUILD_DIR)/include/level_headers.h: levels/level_headers.h.in
 # Compile C code
 $(BUILD_DIR)/%.o: %.c
 	$(call print,Compiling:,$<,$@)
-	$(V)$(CC) -c $(CFLAGS) $(OPT_FLAGS) $(MIPSISET) -o $@ $<
+	$(V)$(CC) -c $(CFLAGS) $(OPT_FLAGS) $(MIPSISET) -MMD -MF $(BUILD_DIR)/$*.d -o $@ $<
 
 $(BUILD_DIR)/%.o: $(BUILD_DIR)/%.c
 	$(call print,Compiling:,$<,$@)
-	$(V)$(CC) -c $(CFLAGS) $(OPT_FLAGS) $(MIPSISET) -o $@ $<
+	$(V)$(CC) -c $(CFLAGS) $(OPT_FLAGS) $(MIPSISET) -MMD -MF $(BUILD_DIR)/$*.d -o $@ $<
 
 # Assemble assembly code
 $(BUILD_DIR)/%.o: %.s
@@ -560,7 +550,7 @@ $(ROM): $(ELF)
 	$(V)$(OBJCOPY) --pad-to=0x800000 --gap-fill=0xFF $< $@ -O binary
 	$(V)$(N64CKSUM) $@
 
-.PHONY: all clean distclean default test load libultra libgoddard libgcc
+.PHONY: all clean distclean default libultra libgoddard libgcc
 # with no prerequisites, .SECONDARY causes no intermediate target to be removed
 .SECONDARY:
 
