@@ -198,6 +198,7 @@ endif
 AS            := $(CROSS)as
 LD            := $(CROSS)ld
 AR            := $(CROSS)ar
+NM            := $(CROSS)nm
 OBJDUMP       := $(CROSS)objdump
 OBJCOPY       := $(CROSS)objcopy
 
@@ -511,28 +512,27 @@ else
 endif
 
 # Run linker script through the C preprocessor
-$(BUILD_DIR)/$(LD_SCRIPT): $(LD_SCRIPT) $(BUILD_DIR)/goddard.txt
+$(BUILD_DIR)/$(LD_SCRIPT): $(LD_SCRIPT)
 	$(call print,Preprocessing linker script:,$<,$@)
 	$(V)$(CPP) $(CPPFLAGS) -DBUILD_DIR=$(BUILD_DIR) -MMD -MP -MT $@ -MF $@.d -o $@ $<
 
-# SS2: Goddard rules to get size
-$(BUILD_DIR)/sm64_prelim.ld: $(LD_SCRIPT) $(O_FILES) $(MIO0_OBJ_FILES) $(SEG_FILES) $(AR_LIBS)
+# Run preliminary linker script through the C preprocessor
+$(BUILD_DIR)/sm64_prelim.ld: $(LD_SCRIPT)
 	$(call print,Preprocessing preliminary linker script:,$<,$@)
 	$(V)$(CPP) $(CPPFLAGS) -DPRELIMINARY=1 -DBUILD_DIR=$(BUILD_DIR) -MMD -MP -MT $@ -MF $@.d -o $@ $<
 
-$(BUILD_DIR)/sm64_prelim.elf: $(BUILD_DIR)/sm64_prelim.ld
-	@$(PRINT) "$(GREEN)Linking Preliminary ELF file: $(CYAN)$@ $(NO_COL)\n"
-    # Slightly edited version of LDFLAGS
-	$(V)$(LD) -L $(BUILD_DIR) -T $< -Map $(BUILD_DIR)/sm64_prelim.map $(SYMLINKFLAGS) -o $@ $(O_FILES) $(LINK_LIBS)
-
-$(BUILD_DIR)/goddard.txt: $(BUILD_DIR)/sm64_prelim.elf
-	$(call print,Getting Goddard size...)
-	$(V)$(PYTHON) $(TOOLS_DIR)/get_goddard_size.py $(BUILD_DIR)/sm64_prelim.map $(BUILD_DIR)
-
-# Link SM64 ELF file
-$(ELF): $(BUILD_DIR)/sm64_prelim.elf $(O_FILES) $(MIO0_OBJ_FILES) $(SEG_FILES) $(BUILD_DIR)/$(LD_SCRIPT) $(AR_LIBS)
-	@$(PRINT) "$(GREEN)Linking ELF file:  $(CYAN)$@ $(NO_COL)\n"
-	$(V)$(LD) -L $(BUILD_DIR) $(LDFLAGS) $(BUILD_DIR)/goddard.txt -o $@ $(O_FILES) $(LINK_LIBS)
+# Link SM64 ELF file (preliminary pass to compute GODDARD_SIZE, then final link)
+$(ELF): $(O_FILES) $(MIO0_OBJ_FILES) $(SEG_FILES) $(BUILD_DIR)/$(LD_SCRIPT) $(BUILD_DIR)/sm64_prelim.ld $(AR_LIBS)
+	@$(PRINT) "$(GREEN)Linking preliminary ELF: $(CYAN)$(BUILD_DIR)/sm64_prelim.elf$(NO_COL)\n"
+	$(V)$(LD) -L $(BUILD_DIR) -T $(BUILD_DIR)/sm64_prelim.ld $(SYMLINKFLAGS) -o $(BUILD_DIR)/sm64_prelim.elf $(O_FILES) $(LINK_LIBS)
+	$(V)GODDARD_SIZE=$$($(NM) $(BUILD_DIR)/sm64_prelim.elf | awk '/ GODDARD_SIZE$$/ {print "0x" $$1}'); \
+	if [ -z "$$GODDARD_SIZE" ]; then \
+		$(PRINT) "$(B_RED)Error: Failed to retrieve GODDARD_SIZE from preliminary ELF.$(NO_COL)\n"; \
+		exit 1; \
+	fi; \
+	$(PRINT) "$(GREEN)Goddard size: $(CYAN)$$GODDARD_SIZE$(NO_COL)\n"; \
+	$(PRINT) "$(GREEN)Linking ELF file: $(CYAN)$@$(NO_COL)\n"; \
+	$(LD) -L $(BUILD_DIR) $(LDFLAGS) --defsym=GODDARD_SIZE=$$GODDARD_SIZE -o $@ $(O_FILES) $(LINK_LIBS)
 
 # Build ROM
 $(ROM): $(ELF)

@@ -196,7 +196,7 @@ SECTIONS
         ASSERT((. <= (SEG_POOL_START + POOL_SIZE)), "Error: extended past pool end.")
     #endif
     #ifdef PRELIMINARY
-        GODDARD_SIZE = SIZEOF(.goddard) + SIZEOF(.goddard.noload);
+        GODDARD_SIZE = (SIZEOF(.goddard) + SIZEOF(.goddard.noload) + 0x10) & 0xFFFFFFF0;
     #endif
 
     BEGIN_SEG(entry, 0x10000000)
@@ -250,7 +250,7 @@ SECTIONS
 #ifndef PRELIMINARY
     BEGIN_SEG(goddard, RAM_END - GODDARD_SIZE)
 #else
-    BEGIN_SEG(goddard, 0x80345678)
+    BEGIN_SEG(goddard, 0x80300000)
 #endif
     {
         BUILD_DIR/src/menu*.o(.text);
