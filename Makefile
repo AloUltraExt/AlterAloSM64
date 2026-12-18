@@ -247,8 +247,6 @@ else
   ASMFLAGS := -G 0 $(DEF_INC_CFLAGS) -w -nostdinc -c -march=vr4300 -mfix4300 -mno-abicalls -DMIPSEB -D_MIPS_SIM=1 -D_MIPS_SZLONG=32 $(foreach i,$(INCLUDE_DIRS),-Wa,-I$(i))
 endif
 
-RSPASMFLAGS := $(foreach d,$(AS_DEFINES),-definelabel $(subst =, ,$(d)))
-
 SYMLINKFLAGS := --no-check-sections $(addprefix -R ,$(SEG_FILES))
 LDFLAGS := -T $(BUILD_DIR)/$(LD_SCRIPT) -Map $(BUILD_DIR)/sm64.$(VERSION).map $(SYMLINKFLAGS)
 
@@ -265,12 +263,6 @@ TEXTCONV              := $(TOOLS_DIR)/textconv
 TABLEDESIGN           := $(TOOLS_DIR)/tabledesign
 VADPCM_ENC            := $(TOOLS_DIR)/vadpcm_enc
 SKYCONV               := $(TOOLS_DIR)/skyconv
-# Use the system installed armips if available. Otherwise use the one provided with this repository.
-ifneq (,$(call find-command,armips))
-  RSPASM              := armips
-else
-  RSPASM              := $(TOOLS_DIR)/armips
-endif
 ENDIAN_BITWIDTH       := $(BUILD_DIR)/endian-and-bitwidth
 
 SHA1SUM = sha1sum
@@ -517,11 +509,6 @@ ifeq ($(CPP_ASSEMBLY),1)
 else
 	$(V)$(CROSS)gcc -c $(ASMFLAGS) -D_LANGUAGE_ASSEMBLY -x assembler-with-cpp -MMD -MF $(BUILD_DIR)/$*.d -o $@ $<
 endif
-
-# Assemble RSP assembly code
-$(BUILD_DIR)/rsp/%.bin $(BUILD_DIR)/rsp/%_data.bin: rsp/%.s
-	$(call print,Assembling:,$<,$@)
-	$(V)$(RSPASM) -sym $@.sym $(RSPASMFLAGS) -strequ CODE_FILE $(BUILD_DIR)/rsp/$*.bin -strequ DATA_FILE $(BUILD_DIR)/rsp/$*_data.bin $<
 
 # Run linker script through the C preprocessor
 $(BUILD_DIR)/$(LD_SCRIPT): $(LD_SCRIPT) $(BUILD_DIR)/goddard.txt

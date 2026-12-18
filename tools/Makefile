@@ -7,15 +7,8 @@ CC           := gcc
 CXX          := g++
 CFLAGS       := -I . -I sm64tools -Wall -Wextra -Wno-unused-parameter -pedantic -O2 -s
 LDFLAGS      := -lm
-ALL_PROGRAMS := armips textconv aifc_decode vadpcm_enc tabledesign skyconv
+ALL_PROGRAMS := textconv aifc_decode vadpcm_enc tabledesign skyconv
 LIBAUDIOFILE := audiofile/libaudiofile.a
-
-# Only build armips from tools if it is not found on the system
-ifeq ($(call find-command,armips),)
-  BUILD_PROGRAMS := $(ALL_PROGRAMS)
-else
-  BUILD_PROGRAMS := $(filter-out armips,$(ALL_PROGRAMS))
-endif
 
 default: all
 
@@ -33,15 +26,7 @@ vadpcm_enc_CFLAGS  := -Wno-unused-result -Wno-uninitialized -Wno-sign-compare -W
 
 skyconv_SOURCES := skyconv.c sm64tools/n64graphics.c sm64tools/utils.c
 
-armips: CC := $(CXX)
-armips_SOURCES := armips.cpp
-armips_CFLAGS  := -std=c++11 -fno-exceptions -fno-rtti -pipe
-armips_LDFLAGS := -pthread
-ifeq ($(HOST_ENV),MinGW)
-  armips_LDFLAGS += -municode
-endif
-
-all: $(LIBAUDIOFILE) $(BUILD_PROGRAMS)
+all: $(LIBAUDIOFILE) $(ALL_PROGRAMS)
 
 clean:
 	$(RM) $(ALL_PROGRAMS)
@@ -52,7 +37,7 @@ $(1): $($1_SOURCES)
 	$$(CC) $(CFLAGS) $($1_CFLAGS) $$^ -o $$@ $($1_LDFLAGS) $(LDFLAGS)
 endef
 
-$(foreach p,$(BUILD_PROGRAMS),$(eval $(call COMPILE,$(p))))
+$(foreach p,$(ALL_PROGRAMS),$(eval $(call COMPILE,$(p))))
 
 $(LIBAUDIOFILE):
 	@$(MAKE) -C audiofile
