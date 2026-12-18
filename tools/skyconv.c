@@ -1,6 +1,5 @@
 /* skybox generator */
 
-#define _GNU_SOURCE
 #include <assert.h>
 #include <string.h>
 #include <stdint.h>
@@ -27,7 +26,6 @@ typedef enum {
     Cake,
     CakeEU,
     CakeCN,
-    ImageType_MAX
 } ImageType;
 
 typedef enum {
@@ -39,27 +37,48 @@ typedef enum {
 typedef struct {
     int imageWidth, imageHeight;
     int tileWidth, tileHeight;
+} ImageDimensions;
+
+typedef struct {
+    ImageDimensions normal;
+    ImageDimensions expanded;
     int numCols, numRows;
     bool wrapX;
     bool optimizePositions;
 } ImageProps;
 
-static const ImageProps IMAGE_PROPERTIES[ImageType_MAX][2] = {
+static const ImageProps IMAGE_PROPERTIES[] = {
     [Skybox] = {
-        {248, 248, 31, 31, 8, 8, true, true},
-        {256, 256, 32, 32, 8, 8, true, true},
+        .normal            = {248, 248, 31, 31},
+        .expanded          = {256, 256, 32, 32},
+        .numCols           = 8,
+        .numRows           = 8,
+        .wrapX             = true,
+        .optimizePositions = true,
     },
     [Cake] = {
-        {316, 228, 79, 19, 4, 12, false, false},
-        {320, 240, 80, 20, 4, 12, false, false},
+        .normal            = {316, 228, 79, 19},
+        .expanded          = {320, 240, 80, 20},
+        .numCols           = 4,
+        .numRows           = 12,
+        .wrapX             = false,
+        .optimizePositions = false,
     },
     [CakeEU] = {
-        {320, 224, 64, 32, 5, 7, false, false},
-        {320, 224, 64, 32, 5, 7, false, false},
+        .normal            = {320, 224, 64, 32},
+        .expanded          = {320, 224, 64, 32},
+        .numCols           = 5,
+        .numRows           = 7,
+        .wrapX             = false,
+        .optimizePositions = false,
     },
     [CakeCN] = {
-        {316, 228, 79, 19, 4, 12, false, false},
-        {320, 240, 80, 20, 4, 12, false, false},
+        .normal            = {316, 228, 79, 19},
+        .expanded          = {320, 240, 80, 20},
+        .numCols           = 4,
+        .numRows           = 12,
+        .wrapX             = false,
+        .optimizePositions = false,
     },
 };
 
@@ -67,8 +86,8 @@ typedef struct {
     int cols, rows;
 } TableDimension;
 
-static const TableDimension TABLE_DIMENSIONS[ImageType_MAX] = {
-    [Skybox]   = {8, 10},
+static const TableDimension TABLE_DIMENSIONS[] = {
+    [Skybox]   = {10, 8},
     [Cake]     = {4, 12},
     [CakeEU]   = {5,  7},
     [CakeCN]   = {4, 12},
@@ -82,12 +101,13 @@ char *input, *output;
 char *writeDir;
 char skyboxName[256];
 bool expanded = false;
-bool writeTiles;
+bool writeTiles = false;
+bool writeDl = false;
 
 static void allocate_tiles() {
-    const ImageProps props = IMAGE_PROPERTIES[type][true];
-    int tileWidth = props.tileWidth;
-    int tileHeight = props.tileHeight;
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    int tileWidth = props.expanded.tileWidth;
+    int tileHeight = props.expanded.tileHeight;
     int numRows = props.numRows;
     int numCols = props.numCols;
 
@@ -107,14 +127,15 @@ static void free_tiles() {
     free(tiles);
 }
 
-static void split_tile(int col, int row, rgba *image, bool expanded) {
-    const ImageProps props = IMAGE_PROPERTIES[type][expanded];
-    int tileWidth = props.tileWidth;
-    int tileHeight = props.tileHeight;
-    int imageWidth = props.imageWidth;
+static void split_tile(int col, int row, rgba *image, bool isExpanded) {
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    const ImageDimensions dims = isExpanded ? props.expanded : props.normal;
+    int tileWidth = dims.tileWidth;
+    int tileHeight = dims.tileHeight;
+    int imageWidth = dims.imageWidth;
     int numCols = props.numCols;
 
-    int expandedWidth = IMAGE_PROPERTIES[type][true].tileWidth;
+    int expandedWidth = props.expanded.tileWidth;
 
     for (int y = 0; y < tileHeight; y++) {
         for (int x = 0; x < tileWidth; x++) {
@@ -125,12 +146,12 @@ static void split_tile(int col, int row, rgba *image, bool expanded) {
     }
 }
 
-static void expand_tiles(ImageType imageType) {
-    const ImageProps props = IMAGE_PROPERTIES[imageType][true];
+static void expand_tiles() {
+    const ImageProps props = IMAGE_PROPERTIES[type];
     int numRows = props.numRows;
     int numCols = props.numCols;
-    int tileWidth = props.tileWidth;
-    int tileHeight = props.tileHeight;
+    int tileWidth = props.expanded.tileWidth;
+    int tileHeight = props.expanded.tileHeight;
 
     // If the image type wraps,
     // Copy each tile's left edge to the previous tile's right edge
@@ -156,7 +177,6 @@ static void expand_tiles(ImageType imageType) {
             for (int y = 0; y < (tileHeight - 1); ++y) {
                 tiles[row * numCols + (numCols - 1)].px[(tileWidth - 1) + y * tileWidth] = tiles[row * numCols + (numCols - 1)].px[(tileWidth - 2) + y * tileWidth];
             }
-
         }
     }
 
@@ -182,31 +202,31 @@ static void expand_tiles(ImageType imageType) {
     }
 }
 
-static void init_tiles(rgba *image, bool expanded) {
-    const ImageProps props = IMAGE_PROPERTIES[type][expanded];
+static void init_tiles(rgba *image, bool isExpanded) {
+    const ImageProps props = IMAGE_PROPERTIES[type];
 
     for (int row = 0; row < props.numRows; row++) {
         for (int col = 0; col < props.numCols; col++) {
-            split_tile(col, row, image, expanded);
+            split_tile(col, row, image, isExpanded);
         }
     }
 
     // Expand the tiles to their full size
-    if (!expanded) {
-        expand_tiles(type);
+    if (!isExpanded) {
+        expand_tiles();
     }
 }
 
 static void assign_tile_positions() {
-    const ImageProps props = IMAGE_PROPERTIES[type][true];
-    const size_t TILE_SIZE = props.tileWidth * props.tileHeight * sizeof(rgba);
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    const size_t TILE_SIZE = props.expanded.tileWidth * props.expanded.tileHeight * sizeof(rgba);
 
     unsigned int newPos = 0;
     for (int i = 0; i < props.numRows * props.numCols; i++) {
         if (props.optimizePositions) {
             for (int j = 0; j < i; j++) {
                 if (!tiles[j].useless && memcmp(tiles[j].px, tiles[i].px, TILE_SIZE) == 0) {
-                    tiles[i].useless = 1;
+                    tiles[i].useless = true;
                     tiles[i].pos = j;
                     break;
                 }
@@ -220,49 +240,38 @@ static void assign_tile_positions() {
     }
 }
 
-// Provide a replacement for realpath on Windows
-#ifdef _WIN32
-#define realpath(path, resolved_path) _fullpath(resolved_path, path, PATH_MAX)
-#endif
-
 /* write pngs to disc */
-void write_tiles() {
-    const ImageProps props = IMAGE_PROPERTIES[type][true];
-    char buffer[PATH_MAX];
-    char skyboxName[PATH_MAX];
+static void write_tiles() {
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    char buffer[4096];
 
-    if (realpath(writeDir, buffer) == NULL) {
-        fprintf(stderr, "err: Could not find find img dir %s", writeDir);
-        exit(EXIT_FAILURE);
-    }
+    sprintf(buffer, "%s/", writeDir);
 
-    strcat(buffer, "/");
-
-    switch(type) {
+    switch (type) {
         case Skybox:
             strcat(buffer, skyboxName);
-        break;
+            break;
         case Cake:
             strcat(buffer, "cake");
-        break;
+            break;
         case CakeEU:
             strcat(buffer, "cake_eu");
-        break;
+            break;
         case CakeCN:
             strcat(buffer, "cake_cn");
-        break;
+            break;
         default:
             exit(EXIT_FAILURE);
-        break;
+            break;
     }
 
-    int dirLength = strlen(buffer);
+    size_t dirLength = strlen(buffer);
     char *filename = buffer + dirLength;
     for (int i = 0; i < props.numRows * props.numCols; i++) {
         if (!tiles[i].useless) {
             *filename = 0;
-            snprintf(filename, PATH_MAX, ".%d.rgba16.png", tiles[i].pos);
-            rgba2png(buffer, tiles[i].px, props.tileWidth, props.tileHeight);
+            snprintf(filename, sizeof(buffer) - dirLength, ".%d.rgba16.png", tiles[i].pos);
+            rgba2png(buffer, tiles[i].px, props.expanded.tileWidth, props.expanded.tileHeight);
         }
     }
 }
@@ -275,31 +284,28 @@ static unsigned int get_index(TextureTile *t, unsigned int i) {
 }
 
 static void print_raw_data(FILE *cFile, TextureTile *tile) {
-    ImageProps props = IMAGE_PROPERTIES[type][true];
-    uint8_t *raw = malloc(props.tileWidth * props.tileHeight * 2);
-    int size = rgba2raw(raw, tile->px, props.tileWidth, props.tileHeight, 16);
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    int tileWidth = props.expanded.tileWidth;
+    int tileHeight = props.expanded.tileHeight;
+    uint8_t *raw = malloc(tileWidth * tileHeight * 2);
+    int size = rgba2raw(raw, tile->px, tileWidth, tileHeight, 16);
     fprint_write_output(cFile, SKYCONV_ENCODING, raw, size);
     free(raw);
 }
 
 static void write_skybox_c() { /* write c data to disc */
-    const ImageProps props = IMAGE_PROPERTIES[type][true];
+    const ImageProps props = IMAGE_PROPERTIES[type];
 
-    char fBuffer[PATH_MAX] = "";
+    char fBuffer[4096] = "";
     FILE *cFile;
-
-    if (realpath(output, fBuffer) == NULL) {
-        fprintf(stderr, "err: Could not find find src dir %s", output);
-        exit(EXIT_FAILURE);
-    }
 
     sprintf(fBuffer, "%s/%s_skybox.c", output, skyboxName);
     cFile = fopen(fBuffer, "w"); /* reset file */
 
     /* setup C file */
-
     if (cFile == NULL) {
         fprintf(stderr, "err: Could not open %s\n", fBuffer);
+        exit(EXIT_FAILURE);
     }
 
     fprintf(cFile, "#include \"types.h\"\n\n#include \"make_const_nonconst.h\"\n\n");
@@ -326,24 +332,102 @@ static void write_skybox_c() { /* write c data to disc */
     fclose(cFile);
 }
 
-static void write_cake_c() {
-    char buffer[PATH_MAX] = "";
-    if (realpath(output, buffer) == NULL) {
-        fprintf(stderr, "err: Could not find find src dir %s", output);
-        exit(EXIT_FAILURE);
+static void write_cake_dl(FILE *cFile, int numTiles) {
+    int tileWidth = IMAGE_PROPERTIES[type].expanded.tileWidth;
+    int tileHeight = IMAGE_PROPERTIES[type].expanded.tileHeight;
+
+    fprintf(cFile, "const Gfx dl_cake_end_screen[] = {\n");
+    fprintf(cFile, "gsDPPipeSync(),\n");
+    fprintf(cFile, "gsDPSetCycleType(G_CYC_COPY),\n");
+    fprintf(cFile, "gsDPSetTexturePersp(G_TP_NONE),\n");
+    fprintf(cFile, "gsDPSetRenderMode(G_RM_NOOP, G_RM_NOOP2),\n");
+    fprintf(cFile, "gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD, G_TX_WRAP | G_TX_NOMIRROR, G_TX_NOMASK, G_TX_NOLOD),\n");
+    fprintf(cFile, "gsDPTileSync(),\n");
+    fprintf(cFile, "gsDPSetTile(G_IM_FMT_RGBA, G_IM_SIZ_16b, 16, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, 5, G_TX_NOLOD, G_TX_CLAMP, 6, G_TX_NOLOD),\n");
+    fprintf(cFile, "gsDPSetTileSize(0, 0, 0, (64 - 1) << G_TEXTURE_IMAGE_FRAC, (32 - 1) << G_TEXTURE_IMAGE_FRAC),\n");
+
+    for (int i = 0; i < numTiles; ++i) {
+        int xPos = i % 5;
+        int yPos = i / 5;
+        fprintf(cFile, "gsDPSetTextureImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, cake_end_texture_eu_%d),\n", i);
+        fprintf(cFile, "gsDPLoadSync(),\n");
+        fprintf(cFile, "gsDPLoadBlock(G_TX_LOADTILE, 0, 0, 64 * 32 - 1, CALC_DXT(64, G_IM_SIZ_16b_BYTES)),\n");
+        fprintf(cFile, "gsSPTextureRectangle(%d << 2, %d << 2, %d << 2, %d << 2, G_TX_RENDERTILE, 0, 0, 4 << 10, 1 << 10),\n",
+                xPos * tileWidth, 8 + yPos * tileHeight, (xPos + 1) * tileWidth - 1, 8 + (yPos + 1) * tileHeight - 1);
     }
 
+    fprintf(cFile, "gsSPEndDisplayList(),\n");
+    fprintf(cFile, "};\n\n");
+}
+
+/**
+ * Write vertex and F3D data for non-EU cake image.
+ * Makes it easier to support custom tile dimensions that fix artifacts in non-EU versions.
+ */
+static void write_fixed_dl(FILE *cFile, int numTiles) {
+    int tileWidth = IMAGE_PROPERTIES[type].expanded.tileWidth;
+    int tileHeight = IMAGE_PROPERTIES[type].expanded.tileHeight;
+    int imageHeight = IMAGE_PROPERTIES[type].expanded.imageHeight;
+
+    for (int i = 0; i < numTiles; ++i) {
+        int xPos = i % TABLE_DIMENSIONS[type].cols;
+        int yPos = i / TABLE_DIMENSIONS[type].cols;
+        fprintf(cFile, "static const Vtx cake_end_vertex_%d[] = {\n", i);
+        fprintf(cFile, "{{{%d, %d, -1}, 0, {      0, %d << 5}, {0xff, 0xff, 0xff, 0xff}}},\n",
+                xPos * tileWidth, imageHeight - (yPos + 1) * tileHeight, tileHeight - 1);
+        fprintf(cFile, "{{{%d, %d, -1}, 0, {   %d << 5, %d << 5}, {0xff, 0xff, 0xff, 0xff}}},\n",
+                (xPos + 1) * tileWidth, imageHeight - (yPos + 1) * tileHeight, tileWidth - 1, tileHeight - 1);
+        fprintf(cFile, "{{{%d, %d, -1}, 0, {   %d << 5,   0}, {0xff, 0xff, 0xff, 0xff}}},\n",
+                (xPos + 1) * tileWidth, imageHeight - (yPos) * tileHeight, tileWidth - 1);
+        fprintf(cFile, "{{{%d, %d, -1}, 0, {      0,   0}, {0xff, 0xff, 0xff, 0xff}}},\n",
+                xPos * tileWidth, imageHeight - (yPos) * tileHeight);
+        fputs("};\n\n", cFile);
+    }
+
+    // Cake dl start
+    fprintf(cFile, "const Gfx dl_cake_end_screen[] = {\n");
+    fprintf(cFile, "gsDPPipeSync(),\n");
+    fprintf(cFile, "gsDPSetCombineMode(G_CC_DECALRGB, G_CC_DECALRGB),\n");
+    fprintf(cFile, "gsDPSetRenderMode(G_RM_AA_OPA_SURF, G_RM_AA_OPA_SURF2),\n");
+    fprintf(cFile, "gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_ON),\n");
+
+    int masks = ceil(log2(tileWidth));
+    int maskt = ceil(log2(tileHeight)) + 1;
+
+    // Vertex data for each tile
+    for (int i = 0; i < numTiles; ++i) {
+        fprintf(cFile, "gsDPLoadTextureBlock(cake_end_texture_%d, G_IM_FMT_RGBA, G_IM_SIZ_16b, %d, %d, 0, G_TX_CLAMP, G_TX_CLAMP, %d, %d, G_TX_NOLOD, G_TX_NOLOD),\n", i, tileWidth, tileHeight, masks, maskt);
+        fprintf(cFile, "gsSPVertex(cake_end_vertex_%d, 4, 0),\n", i);
+        fprintf(cFile, "gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),\n");
+    }
+
+    // Cake dl end
+    fprintf(cFile, "gsDPPipeSync(),\n");
+    fprintf(cFile, "gsSPTexture(0xFFFF, 0xFFFF, 0, G_TX_RENDERTILE, G_OFF),\n");
+    fprintf(cFile, "gsSPSetGeometryMode(G_LIGHTING),\n");
+    fprintf(cFile, "gsDPSetCombineMode(G_CC_SHADE, G_CC_SHADE),\n");
+    fprintf(cFile, "gsDPSetRenderMode(G_RM_AA_ZB_OPA_SURF, G_RM_AA_ZB_OPA_SURF2),\n");
+    fprintf(cFile, "gsSPEndDisplayList(),\n");
+    fprintf(cFile, "};\n\n");
+}
+
+static void write_cake_c() {
+    char buffer[4096] = "";
+
     if (type == CakeCN) {
-        strcat(buffer, "/cake_cn.inc.c");
-    }
-    else if (type == CakeEU) {
-        strcat(buffer, "/cake_eu.inc.c");
-    }
-    else {
-        strcat(buffer, "/cake.inc.c");
+        sprintf(buffer, "%s/cake_cn.inc.c", output);
+    } else if (type == CakeEU) {
+        sprintf(buffer, "%s/cake_eu.inc.c", output);
+    } else {
+        sprintf(buffer, "%s/cake.inc.c", output);
     }
 
     FILE *cFile = fopen(buffer, "w");
+
+    if (cFile == NULL) {
+        fprintf(stderr, "err: Could not open %s\n", buffer);
+        exit(EXIT_FAILURE);
+    }
 
     const char *euSuffx = "";
     if (type == CakeEU) {
@@ -356,42 +440,67 @@ static void write_cake_c() {
         print_raw_data(cFile, &tiles[i]);
         fputs("};\n\n", cFile);
     }
+
+    if (writeDl) {
+        if (type == CakeEU) {
+            write_cake_dl(cFile, numTiles);
+        } else {
+            write_fixed_dl(cFile, numTiles);
+        }
+    }
+
     fclose(cFile);
 }
 
 // input: the skybox tiles + the table = up to 64 32x32 images (rgba16) + 80 pointers (u32)
 // some pointers point to duplicate entries
-void combine_skybox(const char *input, const char *output) {
-    enum { W = 10, H = 8, W2 = 8 };
+static void combine_skybox(const char *input, const char *output) {
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    int cols = props.numCols;
+    int rows = props.numRows;
+    int tileW = props.normal.tileWidth;
+    int tileH = props.normal.tileHeight;
+    int imgW = props.normal.imageWidth;
+    int imgH = props.normal.imageHeight;
+    int srcTW = props.expanded.tileWidth;
+    int srcTH = props.expanded.tileHeight;
+
+    int tableCols = TABLE_DIMENSIONS[type].cols;
+    int tableRows = TABLE_DIMENSIONS[type].rows;
+
+    const int srcTileSize = srcTH * srcTW * 2;
+    const int tableSize = tableCols * tableRows;
+
+    uint8_t buf[srcTileSize];
+    rgba *tiles[rows * cols];
+    uint32_t table[tableSize];
 
     FILE *file = fopen(input, "rb");
     if (!file) goto fail;
-    if (fseek(file, 0, SEEK_END)) goto fail;
 
-    ssize_t fileSize = ftell(file);
-    if (fileSize < 8*10*4) goto fail;
+    // Determine where the tiles end and the table begins
+    if (fseek(file, 0, SEEK_END)) goto fail;
+    size_t fileSize = ftell(file);
+    if (fileSize < (size_t)tableSize * 4) goto fail;
     rewind(file);
 
-    size_t tableIndex = fileSize - 8*10*4;
-    if (tableIndex % (32*32*2) != 0) goto fail;
+    size_t tableIndex = fileSize - tableSize * 4;
+    if (tableIndex % srcTileSize != 0) goto fail;
 
-    // there are at most 64 tiles before the table
-    rgba *tiles[8*8];
+    // Read all the tiles. There are at most 64 tiles before the table
     size_t tileIndex = 0;
-    for (size_t pos = 0; pos < tableIndex; pos += 32*32*2) {
-        uint8_t buf[32*32*2];
+    for (size_t pos = 0; pos < tableIndex; pos += srcTileSize) {
         if (fread(buf, sizeof(buf), 1, file) != 1) goto fail;
-        tiles[tileIndex] = raw2rgba(buf, 32, 32, 16);
+        tiles[tileIndex] = raw2rgba(buf, srcTW, srcTH, 16);
         tileIndex++;
     }
 
-    uint32_t table[W*H];
     if (fread(table, sizeof(table), 1, file) != 1) goto fail;
 
-    reverse_endian((unsigned char *) table, W*H*4);
+    reverse_endian((unsigned char *) table, tableSize * 4);
 
     uint32_t base = table[0];
-    for (int i = 0; i < W*H; i++) {
+    for (int i = 0; i < tableSize; i++) {
         table[i] -= base;
     }
 
@@ -399,85 +508,63 @@ void combine_skybox(const char *input, const char *output) {
     // every 32nd column is a repeat of the 33rd, and
     // every 32nd row is a repeat of the 33rd, EXCEPT for the last row, but that only matters when
     // expanding the tiles
-    rgba combined[31*H * 31*W2];
-    for (int i = 0; i < H; i++) {
-        for (int j = 0; j < W2; j++) {
-            int index = table[i*W+j] / 0x800;
-            for (int y = 0; y < 31; y++) {
-                for (int x = 0; x < 31; x++) {
-                    combined[(i*31 + y) * (31*W2) + (j*31 + x)] = tiles[index][y*32 + x];
+    rgba *combined = malloc(imgW * imgH * sizeof(rgba)); // 31x31 * numTiles;
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            int index = table[i * tableCols + j] / 0x800;
+            rgba *tile = tiles[index];
+
+            for (int y = 0; y < tileH; y++) {
+                for (int x = 0; x < tileW; x++) {
+                    combined[(i * tileH + y) * imgW + (j * tileW + x)] = tile[y * srcTW + x];
                 }
             }
         }
     }
-    if (!rgba2png(output, combined, 31*W2, 31*H)) {
+    if (!rgba2png(output, combined, imgW, imgH)) {
         fprintf(stderr, "Failed to write skybox image.\n");
         exit(1);
     }
     return;
+
 fail:
     fprintf(stderr, "Failed to read skybox binary.\n");
     exit(1);
 }
 
-void combine_cakeimg(const char *input, const char *output) {
-    int W, H, SMALLH, SMALLW;
-    if (type == CakeEU) {
-        W = 5;
-        H = 7;
-        SMALLH = 32;
-        SMALLW = 64;
-    } else {
-        W = 4;
-        H = 12;
-        SMALLH = 20;
-        SMALLW = 80;
-    }
+static void combine_cakeimg(const char *input, const char *output) {
+    const ImageProps props = IMAGE_PROPERTIES[type];
+    int cols = props.numCols;
+    int rows = props.numRows;
+    int tileW = props.normal.tileWidth;
+    int tileH = props.normal.tileHeight;
+    int imgW = props.normal.imageWidth;
+    int imgH = props.normal.imageHeight;
+    int srcTW = props.expanded.tileWidth;
+    int srcTH = props.expanded.tileHeight;
+    uint8_t buf[srcTH * srcTW * 2];
 
     FILE *file = fopen(input, "rb");
     if (!file) goto fail;
 
-    rgba *combined;
-    if (type == Cake) {
-        combined = malloc((SMALLH-1)*H * (SMALLW-1)*W * sizeof(rgba));
-        for (int i = 0; i < H; i++) {
-            for (int j = 0; j < W; j++) {
-                //Read the full tile
-                uint8_t buf[SMALLH * SMALLW * 2];
-                if (fread(buf, sizeof(buf), 1, file) != 1) goto fail;
-                rgba *tile = raw2rgba(buf, SMALLH, SMALLW, 16);
+    rgba *combined = malloc(imgW * imgH * sizeof(rgba));
+    for (int i = 0; i < rows; i++) {
+        for (int j = 0; j < cols; j++) {
+            // Read the full tile
+            if (fread(buf, sizeof(buf), 1, file) != 1) goto fail;
+            rgba *tile = raw2rgba(buf, srcTH, srcTW, 16);
 
-                //Only write the unique parts of each tile
-                for (int y = 0; y < SMALLH - 1; y++) {
-                    for (int x = 0; x < SMALLW - 1; x++) {
-                        combined[(i*(SMALLH-1) + y) * (SMALLW-1)*W + (j*(SMALLW-1) + x)] = tile[y*(SMALLW) + x];
-                    }
+            // Only write the unique parts of each tile
+            for (int y = 0; y < tileH; y++) {
+                for (int x = 0; x < tileW; x++) {
+                    combined[(i * tileH + y) * imgW + (j * tileW + x)] = tile[y * srcTW + x];
                 }
             }
-        }
-        if (!rgba2png(output, combined, (SMALLW-1)*W, (SMALLH-1)*H)) {
-            fprintf(stderr, "Failed to write cake image.\n");
-            exit(1);
         }
     }
-    else {
-        combined = malloc(SMALLH*H * SMALLW*W * sizeof(rgba));
-        for (int i = 0; i < H; i++) {
-            for (int j = 0; j < W; j++) {
-                uint8_t buf[SMALLH * SMALLW * 2];
-                if (fread(buf, sizeof(buf), 1, file) != 1) goto fail;
-                rgba *tile = raw2rgba(buf, SMALLH, SMALLW, 16);
-                for (int y = 0; y < SMALLH; y++) {
-                    for (int x = 0; x < SMALLW; x++) {
-                        combined[(i*SMALLH + y) * SMALLW*W + (j*SMALLW + x)] = tile[y*SMALLW + x];
-                    }
-                }
-            }
-        }
-        if (!rgba2png(output, combined, SMALLW*W, SMALLH*H)) {
-            fprintf(stderr, "Failed to write cake image.\n");
-            exit(1);
-        }
+    if (!rgba2png(output, combined, imgW, imgH)) {
+        fprintf(stderr, "Failed to write cake image.\n");
+        exit(1);
     }
     return;
 fail:
@@ -488,15 +575,17 @@ fail:
 // Modified from n64split
 static void usage() {
     fprintf(stderr,
-            "Usage: %s --type sky|cake|cake-eu|cake-cn {--combine INPUT OUTPUT | --split INPUT OUTPUT}\n"
+            "Usage: %s --type sky|cake|cake-eu|cake-cn {--combine | --split} INPUT OUTPUT\n"
             "\n"
             "Optional arguments:\n"
-            " --write-tiles OUTDIR      Also create the individual tiles' PNG files\n", programName);
+            " --write-tiles OUTDIR      Also create the individual tiles' PNG files\n"
+            " --write-dl                Also generate the cake end screen display list\n", programName);
 }
 
 // Modified from n64split
 static int parse_arguments(int argc, char *argv[]) {
     programName = argv[0];
+
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--combine") == 0) {
             if (++i >= argc || mode != InvalidMode) {
@@ -533,12 +622,15 @@ static int parse_arguments(int argc, char *argv[]) {
 
             if (strcmp(argv[i], "sky") == 0) {
                 type = Skybox;
-            } else if(strcmp(argv[i], "cake-cn") == 0) {
+            } else if (strcmp(argv[i], "cake-cn") == 0) {
                 type = CakeCN;
-            } else if(strcmp(argv[i], "cake-eu") == 0) {
+            } else if (strcmp(argv[i], "cake-eu") == 0) {
                 type = CakeEU;
-            } else if(strcmp(argv[i], "cake") == 0) {
+            } else if (strcmp(argv[i], "cake") == 0) {
                 type = Cake;
+            } else {
+                fprintf(stderr, "err: Unknown image type %s.\n", argv[i]);
+                goto invalid;
             }
         }
 
@@ -550,45 +642,105 @@ static int parse_arguments(int argc, char *argv[]) {
             writeTiles = true;
             writeDir = argv[i];
         }
+
+        if (strcmp(argv[i], "--write-dl") == 0) {
+            writeDl = true;
+        }
     }
 
     return 1;
+
 invalid:
     usage();
     return 0;
 }
 
-bool imageMatchesDimensions(int width, int height) {
-    bool matchesDimensions = false;
-    for (int expand = false; expand <= true; ++expand) {
-        if (width  == IMAGE_PROPERTIES[type][expand].imageWidth &&
-            height == IMAGE_PROPERTIES[type][expand].imageHeight) {
-            matchesDimensions = true;
-            expanded = expand;
-            break;
-        }
-    }
-    if (!matchesDimensions) {
-        if (type != CakeEU) {
-            fprintf(stderr, "err: That type of image must be either %d x %d or %d x %d. Yours is %d x %d.\n",
-                    IMAGE_PROPERTIES[type][false].imageWidth, IMAGE_PROPERTIES[type][false].imageHeight,
-                    IMAGE_PROPERTIES[type][true].imageWidth, IMAGE_PROPERTIES[type][true].imageHeight,
-                    width, height);
-        }
-        else {
-            fprintf(stderr, "err: That type of image must be %d x %d. Yours is %d x %d.\n",
-                    IMAGE_PROPERTIES[type][true].imageWidth, IMAGE_PROPERTIES[type][true].imageHeight,
-                    width, height);
+static bool image_matches_dimensions(int width, int height) {
+    const ImageProps props = IMAGE_PROPERTIES[type];
 
-        }
-        return false;
-    }
-
-    if (type == CakeEU) {
+    if (width == props.expanded.imageWidth && height == props.expanded.imageHeight) {
         expanded = true;
+        return true;
     }
 
-    return true;
+    if (width == props.normal.imageWidth && height == props.normal.imageHeight) {
+        expanded = false;
+        return true;
+    }
+
+    if (type != CakeEU) {
+        fprintf(stderr, "err: That type of image must be either %d x %d or %d x %d. Yours is %d x %d.\n",
+                props.normal.imageWidth, props.normal.imageHeight,
+                props.expanded.imageWidth, props.expanded.imageHeight,
+                width, height);
+    } else {
+        fprintf(stderr, "err: That type of image must be %d x %d. Yours is %d x %d.\n",
+                props.expanded.imageWidth, props.expanded.imageHeight,
+                width, height);
+    }
+
+    return false;
+}
+
+static void combine(const char *input, const char *output) {
+    switch (type) {
+        case Skybox:
+            combine_skybox(input, output);
+            break;
+
+        case Cake:
+        case CakeEU:
+        case CakeCN:
+            combine_cakeimg(input, output);
+            break;
+
+        default:
+            break;
+    }
+}
+
+static void split(const char *input) {
+    int width, height;
+
+    rgba *image = png2rgba(input, &width, &height);
+    if (image == NULL) {
+        fprintf(stderr, "err: Could not load input image %s\n", input);
+        exit(EXIT_FAILURE);
+    }
+
+    if (!image_matches_dimensions(width, height)) {
+        exit(EXIT_FAILURE);
+    }
+
+    allocate_tiles();
+
+    init_tiles(image, expanded);
+
+    assign_tile_positions();
+
+    switch (type) {
+        case Skybox:
+            write_skybox_c();
+            break;
+
+        case Cake:
+        case CakeEU:
+        case CakeCN:
+            write_cake_c();
+            break;
+
+        // Should never happen due to type being checked in parse_arguments
+        default:
+            exit(EXIT_FAILURE);
+            break;
+    }
+
+    if (writeTiles) {
+        write_tiles();
+    }
+
+    free_tiles();
+    free(image);
 }
 
 int main(int argc, char *argv[]) {
@@ -606,66 +758,17 @@ int main(int argc, char *argv[]) {
 
     switch (mode) {
         case Combine:
-            switch (type) {
-                case Skybox:
-                    combine_skybox(input, output);
-                break;
-                case Cake:
-                case CakeEU:
-                case CakeCN:
-                    combine_cakeimg(input, output);
-                break;
-                default:
-                    usage();
-                    return EXIT_FAILURE;
-                break;
-            }
-        break;
+            combine(input, output);
+            break;
 
-        case Split: {
-            int width, height;
-            rgba *image = png2rgba(input, &width, &height);
-            if (image == NULL) {
-                fprintf(stderr, "err: Could not load image %s\n", argv[1]);
-                return EXIT_FAILURE;
-            }
+        case Split:
+            split(input);
+            break;
 
-            if (!imageMatchesDimensions(width, height)) {
-                return EXIT_FAILURE;
-            }
-
-            allocate_tiles();
-            
-            init_tiles(image, expanded);
-            switch (type) {
-                case Skybox:
-                    assign_tile_positions();
-                    write_skybox_c();
-                    break;
-                case Cake:
-                case CakeEU:
-                case CakeCN:
-                    assign_tile_positions();
-                    write_cake_c();
-                    break;
-                default:
-                    fprintf(stderr, "err: Unknown image type.\n");
-                    return EXIT_FAILURE;
-                    break;
-            }
-
-            if (writeTiles) {
-                write_tiles();
-            }
-            free_tiles();
-            free(image);
-        } break;
         default:
             usage();
             return EXIT_FAILURE;
-        break;
     }
-
 
     return EXIT_SUCCESS;
 }

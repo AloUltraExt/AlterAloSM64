@@ -1,11 +1,7 @@
 Refresh 16.5+ (AlterAloSM64)
-1.) Proper GCC support across all versions (#1215)
-
-1.) Fix build with make-4.4. (#1218)
-2.) Split src/audio/ into separate directories per version (#1219)
-3.) Remove unused string defines for PAL (#1216)
-4.) Update armips.cpp (#1217)
-5.) Libultra and OS related assembly cleanup, compiler improvements and more (#1210)
+1.) Proper GCC support across all versions (#1215) // by yours truly
+2.) [WIP] Initial support for compiling with clang targeting MIPS (#1027) // done, no longer wip
+3.) [WIP] Skyconv cleanup (#1001) // done, no longer wip
 
 Refresh 16.5 (Another two years later...)
 
