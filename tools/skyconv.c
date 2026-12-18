@@ -57,10 +57,10 @@ static const ImageProps IMAGE_PROPERTIES[] = {
         .optimizePositions = true,
     },
     [Cake] = {
-        .normal            = {316, 228, 79, 19},
-        .expanded          = {320, 240, 80, 20},
-        .numCols           = 4,
-        .numRows           = 12,
+        .normal            = {316, 228, 63, 29},
+        .expanded          = {320, 240, 64, 30},
+        .numCols           = 5,
+        .numRows           = 8,
         .wrapX             = false,
         .optimizePositions = false,
     },
@@ -73,10 +73,10 @@ static const ImageProps IMAGE_PROPERTIES[] = {
         .optimizePositions = false,
     },
     [CakeCN] = {
-        .normal            = {316, 228, 79, 19},
-        .expanded          = {320, 240, 80, 20},
-        .numCols           = 4,
-        .numRows           = 12,
+        .normal            = {316, 228, 63, 29},
+        .expanded          = {320, 240, 64, 30},
+        .numCols           = 5,
+        .numRows           = 8,
         .wrapX             = false,
         .optimizePositions = false,
     },
@@ -88,9 +88,9 @@ typedef struct {
 
 static const TableDimension TABLE_DIMENSIONS[] = {
     [Skybox]   = {10, 8},
-    [Cake]     = {4, 12},
+    [Cake]     = {5,  8},
     [CakeEU]   = {5,  7},
-    [CakeCN]   = {4, 12},
+    [CakeCN]   = {5,  8},
 };
 
 TextureTile *tiles;
@@ -133,15 +133,22 @@ static void split_tile(int col, int row, rgba *image, bool isExpanded) {
     int tileWidth = dims.tileWidth;
     int tileHeight = dims.tileHeight;
     int imageWidth = dims.imageWidth;
+    int imageHeight = dims.imageHeight;
     int numCols = props.numCols;
 
     int expandedWidth = props.expanded.tileWidth;
+
+    rgba black = {0, 0, 0, 0};
 
     for (int y = 0; y < tileHeight; y++) {
         for (int x = 0; x < tileWidth; x++) {
             int ny = row * tileHeight + y;
             int nx = col * tileWidth + x;
-            tiles[row * numCols + col].px[y * expandedWidth + x] = image[(ny * imageWidth + nx)];
+            if (nx < imageWidth && ny < imageHeight) {
+                tiles[row * numCols + col].px[y * expandedWidth + x] = image[(ny * imageWidth + nx)];
+            } else {
+                tiles[row * numCols + col].px[y * expandedWidth + x] = black;
+            }
         }
     }
 }
@@ -396,7 +403,8 @@ static void write_fixed_dl(FILE *cFile, int numTiles) {
 
     // Vertex data for each tile
     for (int i = 0; i < numTiles; ++i) {
-        fprintf(cFile, "gsDPLoadTextureBlock(cake_end_texture_%d, G_IM_FMT_RGBA, G_IM_SIZ_16b, %d, %d, 0, G_TX_CLAMP, G_TX_CLAMP, %d, %d, G_TX_NOLOD, G_TX_NOLOD),\n", i, tileWidth, tileHeight, masks, maskt);
+        fprintf(cFile, "gsDPLoadTextureBlock(&cake_end_texture_data[%d], G_IM_FMT_RGBA, G_IM_SIZ_16b, %d, %d, 0, G_TX_CLAMP, G_TX_CLAMP, %d, %d, G_TX_NOLOD, G_TX_NOLOD),\n",
+                i * tileWidth * tileHeight * 2, tileWidth, tileHeight, masks, maskt);
         fprintf(cFile, "gsSPVertex(cake_end_vertex_%d, 4, 0),\n", i);
         fprintf(cFile, "gsSP2Triangles( 0,  1,  2, 0x0,  0,  2,  3, 0x0),\n");
     }
@@ -429,15 +437,20 @@ static void write_cake_c() {
         exit(EXIT_FAILURE);
     }
 
-    const char *euSuffx = "";
-    if (type == CakeEU) {
-        euSuffx = "eu_";
-    }
-
     int numTiles = TABLE_DIMENSIONS[type].cols * TABLE_DIMENSIONS[type].rows;
-    for (int i = 0; i < numTiles; ++i) {
-        fprintf(cFile, "ALIGNED8 static const Texture cake_end_texture_%s%d[] = {\n", euSuffx, i);
-        print_raw_data(cFile, &tiles[i]);
+    if (type == CakeEU) {
+        for (int i = 0; i < numTiles; ++i) {
+            fprintf(cFile, "ALIGNED8 static const Texture cake_end_texture_eu_%d[] = {\n", i);
+            print_raw_data(cFile, &tiles[i]);
+            fputs("};\n\n", cFile);
+        }
+    } else {
+        fprintf(cFile, "ALIGNED8 static const u8 cake_end_texture_data[] = {\n");
+        for (int i = 0; i < numTiles; ++i) {
+            print_raw_data(cFile, &tiles[i]);
+            fputc(',', cFile);
+            fputc('\n', cFile);
+        }
         fputs("};\n\n", cFile);
     }
 
@@ -547,7 +560,7 @@ static void combine_cakeimg(const char *input, const char *output) {
     FILE *file = fopen(input, "rb");
     if (!file) goto fail;
 
-    rgba *combined = malloc(imgW * imgH * sizeof(rgba));
+    rgba *combined = calloc(imgW * imgH, sizeof(rgba));
     for (int i = 0; i < rows; i++) {
         for (int j = 0; j < cols; j++) {
             // Read the full tile
@@ -557,7 +570,11 @@ static void combine_cakeimg(const char *input, const char *output) {
             // Only write the unique parts of each tile
             for (int y = 0; y < tileH; y++) {
                 for (int x = 0; x < tileW; x++) {
-                    combined[(i * tileH + y) * imgW + (j * tileW + x)] = tile[y * srcTW + x];
+                    int ny = i * tileH + y;
+                    int nx = j * tileW + x;
+                    if (nx < imgW && ny < imgH) {
+                        combined[ny * imgW + nx] = tile[y * srcTW + x];
+                    }
                 }
             }
         }
