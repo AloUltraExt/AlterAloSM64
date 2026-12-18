@@ -80,7 +80,7 @@ def main():
     if not langs or not all(a in all_langs for a in langs):
         langs_str = " ".join("[" + lang + "]" for lang in all_langs)
         print("Usage: " + sys.argv[0] + " " + langs_str)
-        print("For each version, baserom.<version>.z64 must exist")
+        print("For each version, baseroms/baserom.<version>.z64 must exist")
         sys.exit(1)
 
     asset_map = read_asset_map()
@@ -133,8 +133,11 @@ def main():
 
     # Load ROMs
     roms = {}
+    with open(os.path.join("baseroms", "checksums.json"), "r") as f:
+        checksums = json.load(f)
     for lang in langs:
-        fname = "baserom." + lang + ".z64"
+        rom_name = "baserom." + lang + ".z64"
+        fname = os.path.join("baseroms", rom_name)
         try:
             with open(fname, "rb") as f:
                 roms[lang] = f.read()
@@ -142,8 +145,7 @@ def main():
             print("Failed to open " + fname + "! " + str(e))
             sys.exit(1)
         sha1 = hashlib.sha1(roms[lang]).hexdigest()
-        with open("sm64." + lang + ".sha1", "r") as f:
-            expected_sha1 = f.read().split()[0]
+        expected_sha1 = checksums.get(rom_name)
         if sha1 != expected_sha1:
             print(
                 fname
@@ -171,12 +173,13 @@ def main():
     for key in keys:
         assets = todo[key]
         lang, mio0 = key
+        rom_path = os.path.join("baseroms", "baserom." + lang + ".z64")
         if mio0 == "@sound":
             rom = roms[lang]
             args = [
                 "python3",
                 "tools/disassemble_sound.py",
-                "baserom." + lang + ".z64",
+                rom_path,
             ]
             def append_args(key):
                 sound_ver = "sh" if lang == "cn" else lang
@@ -204,7 +207,7 @@ def main():
                     "-d",
                     "-o",
                     str(mio0),
-                    "baserom." + lang + ".z64",
+                    rom_path,
                     "-",
                 ],
                 check=True,
