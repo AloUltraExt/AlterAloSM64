@@ -127,7 +127,9 @@ SECTIONS
         AUDIO_DIR*.o(.text);
         BUILD_DIR/libultra.a:*.o(.text);
         BUILD_DIR/libgcc.a:*.o(.text);
-        BUILD_DIR/lib/rsp.o(.text);
+        lib/rspboot.o(.text);
+#include "lib/rsptext.inc.ld"
+        BUILD_DIR/lib/aspMain.o(.text*);
 
         BUILD_DIR/asm/entry.o(.data*);
         BUILD_DIR/src/boot*.o(.data*);
@@ -135,7 +137,8 @@ SECTIONS
         AUDIO_DIR*.o(.data*);
         BUILD_DIR/libultra.a:*.o(.data*);
         BUILD_DIR/libgcc.a:*.o(.data*);
-        BUILD_DIR/lib/rsp.o(.data*);
+#include "lib/rspdata.inc.ld"
+        BUILD_DIR/lib/aspMain.o(.data*);
 
         BUILD_DIR/asm/entry.o(.rodata*);
         BUILD_DIR/src/boot*.o(.rodata*);
@@ -143,7 +146,6 @@ SECTIONS
         AUDIO_DIR*.o(.rodata*);
         BUILD_DIR/libultra.a:*.o(.rodata*);
         BUILD_DIR/libgcc.a:*.o(.rodata*);
-        BUILD_DIR/lib/rsp.o(.rodata*);
     }
     END_SEG(main)
     #ifndef PRELIMINARY
