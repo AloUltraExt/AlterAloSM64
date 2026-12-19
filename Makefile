@@ -256,15 +256,16 @@ LDFLAGS := -T $(BUILD_DIR)/$(LD_SCRIPT) -Map $(BUILD_DIR)/sm64.$(VERSION).map $(
 #==============================================================================#
 
 # N64 tools
-MIO0TOOL              := $(TOOLS_DIR)/sm64tools/mio0
-N64CKSUM              := $(TOOLS_DIR)/sm64tools/n64cksum
-N64GRAPHICS           := $(TOOLS_DIR)/sm64tools/n64graphics
-N64GRAPHICS_CI        := $(TOOLS_DIR)/sm64tools/n64graphics_ci
-TEXTCONV              := $(TOOLS_DIR)/textconv
-TABLEDESIGN           := $(TOOLS_DIR)/tabledesign
-VADPCM_ENC            := $(TOOLS_DIR)/vadpcm_enc
-SKYCONV               := $(TOOLS_DIR)/skyconv
-ENDIAN_BITWIDTH       := $(BUILD_DIR)/endian-and-bitwidth
+MIO0TOOL        := $(TOOLS_DIR)/sm64tools/mio0
+N64CKSUM        := $(TOOLS_DIR)/sm64tools/n64cksum
+N64GRAPHICS     := $(TOOLS_DIR)/sm64tools/n64graphics
+N64GRAPHICS_CI  := $(TOOLS_DIR)/sm64tools/n64graphics_ci
+TEXTCONV        := $(TOOLS_DIR)/textconv
+TABLEDESIGN     := $(TOOLS_DIR)/tabledesign
+VADPCM_ENC      := $(TOOLS_DIR)/vadpcm_enc
+SKYCONV         := $(TOOLS_DIR)/skyconv
+ENDIAN_BITWIDTH := $(BUILD_DIR)/endian-and-bitwidth
+FLIPS           := $(TOOLS_DIR)/flips
 
 SHA1SUM = sha1sum
 
@@ -286,6 +287,15 @@ distclean: clean
 	$(PYTHON) extract_assets.py --clean
 	$(MAKE) -C $(TOOLS_DIR) clean
 	$(MAKE) -C $(TOOLS_DIR)/sm64tools clean
+
+patch: $(ROM)
+	$(V)BASEROM=$$($(PYTHON) $(TOOLS_DIR)/detect_baseroms.py $(VERSION)); \
+	if [ -z "$$BASEROM" ]; then \
+		$(PRINT) "$(B_RED)Error: baserom.$(VERSION).z64 not found.$(NO_COL)\n"; \
+		exit 1; \
+	fi; \
+	$(PRINT) "$(GREEN)Creating BPS patch: $(CYAN)$(BUILD_DIR)/$(TARGET).bps$(NO_COL)\n"; \
+	$(FLIPS) --create --bps "$$BASEROM" "$(ROM)" "$(BUILD_DIR)/$(TARGET).bps"
 
 # Extra object file dependencies
 $(BUILD_DIR)/asm/ipl3_font.o:         $(IPL3_RAW_FILES)
@@ -540,7 +550,7 @@ $(ROM): $(ELF)
 	$(V)$(OBJCOPY) --pad-to=0x800000 --gap-fill=0xFF $< $@ -O binary
 	$(V)$(N64CKSUM) $@
 
-.PHONY: all clean distclean default libultra libgoddard libgcc
+.PHONY: all clean distclean default patch libultra libgoddard libgcc
 # with no prerequisites, .SECONDARY causes no intermediate target to be removed
 .SECONDARY:
 
