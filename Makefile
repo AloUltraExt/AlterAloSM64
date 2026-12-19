@@ -108,12 +108,6 @@ PYTHON := python3
 
 ifeq ($(filter all default,$(MAKECMDGOALS)),$(MAKECMDGOALS))
   ifeq ($(MAKE_RESTARTS),)
-    # Extract Assets
-    NOEXTRACT ?= 0
-    ifeq ($(NOEXTRACT),0)
-      $(eval $(call run_tool, $(PYTHON) extract_assets.py $(VERSION), Failed to extract assets))
-    endif
-
     # Build General Tools
     $(info Building general tools...)
     $(eval $(call run_tool, $(MAKE) -s -C $(TOOLS_DIR), Failed to build tools))
@@ -121,6 +115,12 @@ ifeq ($(filter all default,$(MAKECMDGOALS)),$(MAKECMDGOALS))
     # Build sm64tools
     $(info Building sm64tools...)
     $(eval $(call run_tool, $(MAKE) -s -C $(TOOLS_DIR)/sm64tools, Failed to build sm64tools))
+
+    # Extract Assets
+    NOEXTRACT ?= 0
+    ifeq ($(NOEXTRACT),0)
+      $(eval $(call run_tool, $(PYTHON) extract_assets.py $(VERSION), Failed to extract assets))
+    endif
 
     $(info Building ROM...)
   endif
