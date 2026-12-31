@@ -264,10 +264,10 @@ void thread3_main(UNUSED void *arg) {
     alloc_pool();
     load_engine_code_segment();
 
-    create_thread(&gSoundThread, 4, thread4_sound, NULL, gThread4Stack + 0x2000, 20);
+    create_thread(&gSoundThread, 4, thread4_sound, NULL, gThread4Stack + STACKSIZE, 20);
     osStartThread(&gSoundThread);
 
-    create_thread(&gGameLoopThread, 5, thread5_game_loop, NULL, gThread5Stack + 0x2000, 10);
+    create_thread(&gGameLoopThread, 5, thread5_game_loop, NULL, gThread5Stack + STACKSIZE, 10);
     osStartThread(&gGameLoopThread);
 
     while (TRUE) {
@@ -368,7 +368,7 @@ void thread1_idle(UNUSED void *arg) {
     osViSetSpecialFeatures(OS_VI_GAMMA_OFF);
     osCreatePiManager(OS_PRIORITY_PIMGR, &gPIMesgQueue, gPIMesgBuf, ARRAY_COUNT(gPIMesgBuf));
     crash_screen_init();
-    create_thread(&gMainThread, 3, thread3_main, NULL, gThread3Stack + 0x2000, 100);
+    create_thread(&gMainThread, 3, thread3_main, NULL, gThread3Stack + STACKSIZE, 100);
     osStartThread(&gMainThread);
     osSetThreadPri(NULL, 0);
 
@@ -381,6 +381,6 @@ void thread1_idle(UNUSED void *arg) {
 void main_func(void) {
     osInitialize();
 
-    create_thread(&gIdleThread, 1, thread1_idle, NULL, gIdleThreadStack + 0x800, 100);
+    create_thread(&gIdleThread, 1, thread1_idle, NULL, gIdleThreadStack + IDLE_STACKSIZE, 100);
     osStartThread(&gIdleThread);
 }

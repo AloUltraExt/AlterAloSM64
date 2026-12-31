@@ -41,7 +41,6 @@
 // Stack Size Defines
 #define IDLE_STACKSIZE 0x800
 #define STACKSIZE 0x2000
-#define UNUSED_STACKSIZE 0x1400
 
 // Border Height Define for NTSC Versions
 #ifdef TARGET_N64
